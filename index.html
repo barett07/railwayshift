@@ -388,9 +388,9 @@ button:focus-visible,.btn:focus-visible,.btn-sm:focus-visible,.nav-tab:focus-vis
 /* 外螢幕橫放：兩側等寬，按鈕避開右下鏡頭。 */
 .duo-outer-wide{--rail:max(84px,env(safe-area-inset-left),env(safe-area-inset-right))}
 .duo-outer-wide #app{padding-inline:var(--rail)}
-.duo-outer-wide .tabbar{
-  top:max(16px,env(safe-area-inset-top));bottom:auto;
-  max-height:calc(100dvh - max(16px,env(safe-area-inset-top)) - max(130px,env(safe-area-inset-bottom)));
+.duo-rail.duo-outer-wide .tabbar{
+  top:50%;bottom:auto;transform:translate(50%,-50%);
+  max-height:calc(100dvh - 2 * max(100px,env(safe-area-inset-top),env(safe-area-inset-bottom)));
 }
 .duo-outer-wide .tabbar .nav-tab{height:44px}
 .duo-outer-wide .day-card{min-width:0}
