@@ -382,6 +382,18 @@ button:focus-visible,.btn:focus-visible,.btn-sm:focus-visible,.nav-tab:focus-vis
 @media (prefers-contrast: more){
   .day-card,.card,.seg-card,.tabbar,.modal{border:1px solid var(--tx2)}
 }
+/* Duo 主畫面 App：右上方留給系統狀態，右下方放分頁。 */
+.duo-rail{--rail:max(84px,env(safe-area-inset-right,0px))}
+.duo-rail #app{padding:env(safe-area-inset-top) var(--rail) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.duo-rail .main{padding-bottom:20px}
+.duo-rail .tabbar{
+  left:auto;right:calc(var(--rail) / 2);bottom:max(24px,env(safe-area-inset-bottom));
+  transform:translateX(50%);flex-direction:column;overflow:auto;
+  max-height:calc(100dvh - 174px - max(24px,env(safe-area-inset-bottom)));
+}
+.duo-rail .nav-tab{width:46px;height:52px;padding:0;justify-content:center;flex-direction:column;gap:2px;font-size:11px}
+.duo-rail .nav-tab:not(.active) .nav-lbl{display:none}
+.duo-rail .toast-wrap{right:calc(var(--rail) + 8px);bottom:max(18px,env(safe-area-inset-bottom))}
 </style>
 </head>
 <body>
@@ -2518,11 +2530,25 @@ function _slideIn(el,dir){
   el.classList.add(dir>0?'slide-l':'slide-r');
   el.addEventListener('animationend',()=>el.classList.remove('slide-l','slide-r'),{once:true});
 }
+// iOS 沒有可靠的型號 API。只匹配 Duo 全螢幕尺寸，排除 Safari 與分割視窗。
+function updateDuoRail(){
+  const standalone=navigator.standalone===true || matchMedia('(display-mode: standalone)').matches;
+  const short=Math.min(innerWidth,innerHeight), long=Math.max(innerWidth,innerHeight);
+  const duo=[[466,678],[669,951],[626,890]].some(([w,h])=>
+    Math.abs(short-w)<=1 && Math.abs(long-h)<=1);
+  document.documentElement.classList.toggle('duo-rail',standalone && duo && navigator.maxTouchPoints>0);
+}
+updateDuoRail();
+window.addEventListener('resize',updateDuoRail);
 function _moveTabLens(){
   const lens=document.getElementById('tabLens'), act=document.querySelector('.nav-tab.active');
   if(!lens||!act||!act.offsetWidth)return;
   lens.style.width=act.offsetWidth+'px';
-  lens.style.transform=`translateX(${act.offsetLeft}px)`;
+  const vertical=document.documentElement.classList.contains('duo-rail');
+  lens.style.height=vertical ? act.offsetHeight+'px' : '';
+  lens.style.transform=vertical
+    ? `translate(${act.offsetLeft}px,${act.offsetTop-lens.offsetTop}px)`
+    : `translateX(${act.offsetLeft}px)`;
 }
 function showPage(name){
   const already=document.getElementById('page-'+name)?.classList.contains('active');
