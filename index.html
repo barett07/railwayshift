@@ -385,6 +385,15 @@ button:focus-visible,.btn:focus-visible,.btn-sm:focus-visible,.nav-tab:focus-vis
 /* Duo 主畫面 App：右上方留給系統狀態，右下方放分頁。 */
 .duo-rail{--rail:max(84px,env(safe-area-inset-right,0px))}
 .duo-rail #app{padding:env(safe-area-inset-top) var(--rail) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+/* 外螢幕橫放：兩側等寬，按鈕避開右下鏡頭。 */
+.duo-outer-wide{--rail:max(84px,env(safe-area-inset-left),env(safe-area-inset-right))}
+.duo-outer-wide #app{padding-inline:var(--rail)}
+.duo-outer-wide .tabbar{
+  top:max(16px,env(safe-area-inset-top));bottom:auto;
+  max-height:calc(100dvh - max(16px,env(safe-area-inset-top)) - max(130px,env(safe-area-inset-bottom)));
+}
+.duo-outer-wide .tabbar .nav-tab{height:44px}
+.duo-outer-wide .day-card{min-width:0}
 .duo-rail .main{padding-bottom:20px}
 .duo-rail .tabbar{
   left:auto;right:calc(var(--rail) / 2);bottom:max(24px,env(safe-area-inset-bottom));
@@ -2530,16 +2539,39 @@ function _slideIn(el,dir){
   el.classList.add(dir>0?'slide-l':'slide-r');
   el.addEventListener('animationend',()=>el.classList.remove('slide-l','slide-r'),{once:true});
 }
-// iOS 沒有可靠的型號 API。只匹配 Duo 全螢幕尺寸，排除 Safari 與分割視窗。
+// 以目前寬度辨別方向。iOS 旋轉後可用高度會扣掉狀態列，screen 也可能延遲更新。
 function updateDuoRail(){
   const standalone=navigator.standalone===true || matchMedia('(display-mode: standalone)').matches;
-  const short=Math.min(innerWidth,innerHeight), long=Math.max(innerWidth,innerHeight);
-  const duo=[[466,678],[669,951],[626,890]].some(([w,h])=>
-    Math.abs(short-w)<=1 && Math.abs(long-h)<=1);
-  document.documentElement.classList.toggle('duo-rail',standalone && duo && navigator.maxTouchPoints>0);
+  const matchesPanel=(width,height)=>{
+    const near=(a,b)=>Math.abs(a-b)<=2;
+    const fullScreen=(near(screen.width,width)&&near(screen.height,height)) ||
+                     (near(screen.width,height)&&near(screen.height,width));
+    return near(innerWidth,width) && (fullScreen || (innerHeight>=height-110 && innerHeight<=height+2));
+  };
+  const enabled=standalone && navigator.maxTouchPoints>0;
+  const outerWide=enabled && matchesPanel(678,466);
+  // 內螢幕直向沿用底部導覽列，分割視窗也不強制改成側欄。
+  const rail=outerWide || (enabled && (matchesPanel(466,678) ||
+    matchesPanel(951,669) || matchesPanel(890,626)));
+  const classes=document.documentElement.classList;
+  classes.toggle('duo-rail',rail);
+  classes.toggle('duo-outer-wide',outerWide);
+  _moveTabLens();
 }
-updateDuoRail();
-window.addEventListener('resize',updateDuoRail);
+let duoFrame,duoTimer;
+function scheduleDuoLayout(){
+  cancelAnimationFrame(duoFrame);
+  duoFrame=requestAnimationFrame(updateDuoRail);
+  clearTimeout(duoTimer);
+  duoTimer=setTimeout(updateDuoRail,350);
+}
+for(const event of ['resize','orientationchange','pageshow'])
+  window.addEventListener(event,scheduleDuoLayout);
+window.visualViewport?.addEventListener('resize',scheduleDuoLayout);
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden)scheduleDuoLayout();
+});
+scheduleDuoLayout();
 function _moveTabLens(){
   const lens=document.getElementById('tabLens'), act=document.querySelector('.nav-tab.active');
   if(!lens||!act||!act.offsetWidth)return;
@@ -2591,7 +2623,7 @@ function _addSwipe(el,fn){
 }
 _addSwipe(document.getElementById('page-home'),d=>homeMove(d));
 _addSwipe(document.getElementById('page-calendar'),d=>calMove(d));
-window.addEventListener('resize',_moveTabLens);
+
 (function(){const tb=document.querySelector('.topbar');if(!tb)return;
   const on=()=>tb.classList.toggle('scrolled',window.scrollY>8);
   window.addEventListener('scroll',on,{passive:true});on();})();
