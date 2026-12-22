@@ -474,11 +474,10 @@ button:focus-visible,.btn:focus-visible,.btn-sm:focus-visible,.nav-tab:focus-vis
         <button class="btn btn-secondary" onclick="openCheckSchedule()" style="font-size:13px;padding:9px 18px">📋 核對月班表</button>
       </div>
       <div id="leaveStats" style="margin-top:16px;background:var(--s2);border:1px solid var(--b-d,rgba(59,130,246,0.3));border-radius:var(--rad);padding:16px;">
-        <div style="font-size:11px;color:var(--tx3);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px">🟠 當年度特休統計</div>
+        <div style="font-size:11px;color:var(--tx3);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px">🟠 <span id="leaveYear"></span> 年度特休統計</div>
         <div style="display:flex;align-items:baseline;gap:8px">
           <span id="leaveCount" style="font-size:40px;font-weight:900;font-variant-numeric:tabular-nums;color:var(--b)">0</span>
           <span style="font-size:14px;color:var(--tx2)">天</span>
-          <span id="leaveYear" style="font-size:12px;color:var(--tx3);margin-left:4px"></span>
         </div>
       </div>
     </div>
@@ -1038,7 +1037,7 @@ function saveEx(ds){
   const customBoard=document.getElementById('exBoard')?.value||'';
   const customAlight=document.getElementById('exAlight')?.value||'';
   const data={type,shiftId,note,customStart,customBoard,customAlight};
-  pushException(ds,data).then(st=>{closeM();renderHome();renderCal();calcLeaveStats();toastSaved(st,'已儲存例外');});
+  pushException(ds,data).then(st=>{closeM();renderHome();renderCal();toastSaved(st,'已儲存例外');});
 }
 
 // ══════════════════════════════════════════════
@@ -1062,9 +1061,10 @@ function renderCal(){
     </div>`;
   }
   document.getElementById('calGrid').innerHTML=h;
+  calcLeaveStats();
 }
 function calcLeaveStats(){
-  const thisYear=new Date().getFullYear();
+  const thisYear=calY;
   let leaveCount=0;
   let d2=new Date(`${thisYear}-01-01T00:00:00`);
   const endD=new Date(`${thisYear}-12-31T00:00:00`);
@@ -1076,7 +1076,7 @@ function calcLeaveStats(){
   const lcEl=document.getElementById('leaveCount');
   const lyEl=document.getElementById('leaveYear');
   if(lcEl) lcEl.textContent=leaveCount;
-  if(lyEl) lyEl.textContent=`（${thisYear} 年度）`;
+  if(lyEl) lyEl.textContent=thisYear;
 }
 function calMove(dir){ calM+=dir; if(calM>12){calM=1;calY++;}else if(calM<1){calM=12;calY--;} renderCal(); _slideIn(document.getElementById('calGrid'),dir); }
 function subscribeCalendar(){
@@ -2445,7 +2445,7 @@ function applyCsFixes(list){
   list.slice(0,-1).forEach(e=>{ST.exceptions[e.ds]=exData(e.fix);});
   const last=list[list.length-1];
   pushException(last.ds,exData(last.fix)).then(st=>{
-    renderHome();renderCal();calcLeaveStats();doCheckSchedule();
+    renderHome();renderCal();doCheckSchedule();
     toastSaved(st,`已套用 ${list.length} 天`);
   });
 }
@@ -2605,7 +2605,7 @@ function showPage(name){
   if(dir!==0&&!already) _slideIn(document.getElementById('page-'+name),dir);
   requestAnimationFrame(_moveTabLens);
   if(name==='home'){ if(already) homeOffset=0; renderHome(); }
-  if(name==='calendar'){ if(already||!calY||!calM){calY=new Date().getFullYear();calM=new Date().getMonth()+1;} renderCal(); calcLeaveStats(); }
+  if(name==='calendar'){ if(already||!calY||!calM){calY=new Date().getFullYear();calM=new Date().getMonth()+1;} renderCal(); }
   if(name==='livetrain') showLiveTrain();
   if(name==='schedule')renderSegs();
   if(name==='shifts'){ renderCommuteCard(); renderShifts(); }
