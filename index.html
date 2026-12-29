@@ -578,19 +578,54 @@ const escapeHtml = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;
 function isShiftVariant(name){
   return /(?:AV|V)$/.test(String(name ?? '').trim());
 }
-function getShiftImageSrc(shiftOrName){
+function getShiftImageSrc(shiftOrName, ds){
   const shift = typeof shiftOrName === 'object' && shiftOrName ? shiftOrName : null;
   const name = String(shift?.name ?? shiftOrName ?? '').trim();
   if(!name) return '';
-  if(isShiftVariant(name)) return IMAGE_BASE + name.replace(/(?:AV|V)$/,'') + '.jpeg';
+  const base = isShiftVariant(name) ? name.replace(/(?:AV|V)$/,'') : name;
+  const ver = ds ? versionForDate(ds) : null;
+  if(ver) return IMAGE_BASE + ver.effectiveFrom + '/' + base + '.jpeg';
+  if(isShiftVariant(name)) return IMAGE_BASE + base + '.jpeg';
   return shift?.imageUrl || (IMAGE_BASE + name + '.jpeg');
+}
+// ── 工作班歷史版本（data/shift-versions.json）──
+function versionForDate(ds){
+  const vs = ST.shiftVersions || [];
+  if(!vs.length || !ds) return null;
+  let found = null;
+  for(const v of vs){ if(v.effectiveFrom <= ds) found = v; }
+  return found || vs[0];
+}
+function isBeforeVersionRecord(ds){
+  const vs = ST.shiftVersions || [];
+  return !!(vs.length && ds && ds < vs[0].effectiveFrom);
+}
+function normalizeShiftId(id){ return id === '575AV' ? '575V' : id; }
+function getShiftForDate(id, ds){
+  if(!id) return null;
+  const nid = normalizeShiftId(id);
+  const cur = getShift(nid) || getShift(id);
+  const ver = ds ? versionForDate(ds) : null;
+  const vs = ver?.shifts?.find(x => x.id === nid);
+  if(!vs) return cur;
+  // 定義以該版資料表為準；搭車時間優先用目前設定（使用者可自行調整）
+  return {...vs, boardTime: cur?.boardTime || vs.boardTime || '', alightTime: cur?.alightTime || vs.alightTime || '', imageUrl: cur?.imageUrl || ''};
+}
+async function loadShiftVersions(){
+  try{
+    const r = await fetch('data/shift-versions.json');
+    if(!r.ok) return;
+    const data = await r.json();
+    ST.shiftVersions = (data.versions || []).slice().sort((a,b)=>a.effectiveFrom<b.effectiveFrom?-1:1);
+    renderHome(); renderCal();
+  }catch(e){ console.warn('shift versions load failed:', e); }
 }
 
 // ══════════════════════════════════════════════
 // STATE
 // ══════════════════════════════════════════════
 let dbReady = false;
-let ST = { shifts: [], segments: [], exceptions: {}, commuteConfig: null };
+let ST = { shifts: [], segments: [], exceptions: {}, commuteConfig: null, shiftVersions: [] };
 let calY = new Date().getFullYear(), calM = new Date().getMonth() + 1;
 let shiftFilter = 'all', parsedXLSX = null, homeOffset = 0, _csData = null, _csErrs = [];
 let _editSegId = '', _editCycle = [];
@@ -817,7 +852,7 @@ function homeMove(dir){
 
 function buildDayCard(ds,label,isToday){
   const info=getDayInfo(ds);
-  const shift=info.shiftId?getShift(info.shiftId):null;
+  const shift=info.shiftId?getShiftForDate(info.shiftId,ds):null;
   const bcls=TB[info.type]||'badge-unknown';
   const exTag='';
 
@@ -826,7 +861,7 @@ function buildDayCard(ds,label,isToday){
     const board=info.customBoard||shift.boardTime||'';
     const alight=info.customAlight||shift.alightTime||'';
     const startT=info.customStart||shift.startTime||'';
-    const imgSrc=getShiftImageSrc(shift);
+    const imgSrc=getShiftImageSrc(shift,ds);
     body=`<div class="dc-body">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;gap:10px">
         <div class="shift-num" style="margin-bottom:0;line-height:1">${escapeHtml(shift.name)}</div>
@@ -836,6 +871,7 @@ function buildDayCard(ds,label,isToday){
         </div>
       </div>
       ${shift.specialNote?`<div class="s-note" style="margin-bottom:10px">📋 ${escapeHtml(shift.specialNote)}</div>`:''}
+      ${versionForDate(ds)?`<div style="font-size:11px;color:var(--tx3);margin-bottom:10px">📚 ${escapeHtml(versionForDate(ds).label)}版${isBeforeVersionRecord(ds)?'（此日期早於版本紀錄，內容可能與當時不符）':''}</div>`:''}
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         ${board?`<div class="ti" style="flex:1"><div class="ti-label">🚉 上班搭車</div><div class="ti-val hi">${board}</div></div>`:''}
         ${alight?`<div class="ti" style="flex:1"><div class="ti-label">🏠 下班搭車</div><div class="ti-val">${alight}</div></div>`:''}
@@ -860,7 +896,7 @@ function buildDayCard(ds,label,isToday){
         ${alight?`<div class="ti" style="flex:1"><div class="ti-label">🏠 下班搭車</div><div class="ti-val">${alight}</div></div>`:''}
       </div>
       ${info.note?`<div class="day-note" style="margin-top:10px">📝 ${escapeHtml(info.note)}</div>`:''}
-      <img class="shift-img" src="${getShiftImageSrc(info.shiftId)}" alt="${escapeHtml(info.shiftId)}"
+      <img class="shift-img" src="${getShiftImageSrc(info.shiftId,ds)}" alt="${escapeHtml(info.shiftId)}"
         onerror="this.style.display='none'">
     </div>`;
   }else if(info.type==='standby'){
@@ -874,8 +910,8 @@ function buildDayCard(ds,label,isToday){
       // Find previous day's shift for reference
       const prevDs=addDays(ds,-1);
       const prevInfo=getDayInfo(prevDs);
-      const prevShift=prevInfo.shiftId?getShift(prevInfo.shiftId):null;
-      const prevImgSrc=prevShift?getShiftImageSrc(prevShift):null;
+      const prevShift=prevInfo.shiftId?getShiftForDate(prevInfo.shiftId,prevDs):null;
+      const prevImgSrc=prevShift?getShiftImageSrc(prevShift,prevDs):null;
       const prevAlight=prevShift?(prevInfo.customAlight||prevShift.alightTime||''):'';
       body=`${prevShift?`<div class="dc-body">
         <div style="font-size:10px;color:var(--tx3);margin-bottom:8px">📋 承接自昨日工作班 ${prevShift.name}</div>
@@ -1051,7 +1087,7 @@ function renderCal(){
   for(let i=0;i<first;i++) h+=`<div class="cal-cell empty"><div class="cc-day">${prevDays-first+1+i}</div></div>`;
   for(let d=1;d<=days;d++){
     const ds=`${calY}-${p2(calM)}-${p2(d)}`;
-    const info=getDayInfo(ds), sh=info.shiftId?getShift(info.shiftId):null;
+    const info=getDayInfo(ds), sh=info.shiftId?getShiftForDate(info.shiftId,ds):null;
     const cls=TC[info.type]||'';
     const shiftName=sh?sh.name:(info.type==='work'&&info.shiftId?info.shiftId:'');
     const typeLbl=info.type==='off'?'例假':info.type==='rest'?'休班':info.type==='leave'?'特休':info.type==='standby'?'備勤':'';
@@ -2706,6 +2742,7 @@ function init(){
     try{ loadLocal(); }catch(e){ console.warn('loadLocal failed:',e); ST.shifts=[]; ST.segments=[]; ST.exceptions={}; }
     showApp();
     if(EDIT_MODE) _initAdminAuth();
+    loadShiftVersions();
     setTimeout(()=>{ initDB().catch(e=>console.warn('Supabase error:',e)); }, 100);
   }catch(err){
     console.error('FATAL init error:', err);
