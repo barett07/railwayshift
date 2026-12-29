@@ -2193,7 +2193,7 @@ function syncLatestShiftVersion(){
   const diffs=[];
   next.forEach(n=>{
     const cur=byId[n.name]||(n.name==='575V'?byId['575AV']:null);
-    if(!cur){diffs.push(n.id+' 新增');return;}
+    if(!cur){diffs.push(n.name+' 新增');return;}
     const ch=[];
     if(cur.name!==n.name)ch.push('班號 '+cur.name+'→'+n.name);
     if(cur.startTime!==n.startTime)ch.push('上班 '+cur.startTime+'→'+n.startTime);
@@ -2201,7 +2201,7 @@ function syncLatestShiftVersion(){
     if((cur.depTrain||'')!==n.depTrain)ch.push('首班車次補齊');
     if((cur.arrTrain||'')!==n.arrTrain)ch.push('末班車次補齊');
     if((cur.specialNote||'')!==n.specialNote)ch.push('特定行駛更新');
-    if(ch.length)diffs.push(n.id+'：'+ch.join('、'));
+    if(ch.length)diffs.push(n.name+'：'+ch.join('、'));
   });
   const removed=ST.shifts.filter(x=>!next.find(n=>n.name===x.name)&&x.name!=='575AV').map(x=>x.name);
   if(removed.length)diffs.push('移除：'+removed.join('、'));
