@@ -2,6 +2,8 @@
 
 There are **three distinct Excel import flows**:
 
+**Sheet auto-detection (2026-12-29):** 公司檔案有多張分頁（表頭／工作表1／115.12／日勤銜接／日勤名單公告／班序／公告用），三個匯入都用 `_pickSheet` 依內容特徵自動挑分頁，不再只讀第一張、不用先刪分頁：定義匯入找含「工作班＋上班時間＋下班時間」表頭的分頁（表頭空白/換行正規化）；月班表核對找日期標題列 ≥20 天且含本人員編 651692 的分頁；輪值循環找 B 欄有 AB組／CD組／E組／F組 標籤的分頁，組別列以標籤定位不寫死列號。找不到時顯示明確錯誤、不讀錯頁。
+
 ## 1. Shift Definition Import(`parseXLSX`, line ~1079)
 
 Imports shift *definitions*(工作班 database). Used in the 工作班 tab (edit mode only). Dynamic column detection scans for `工作班`、`上班時間`、`下班時間` headers. Missing required columns abort without overwriting. State: `parsedXLSX`.

@@ -1273,12 +1273,16 @@ function _irmOnFile(input){
   reader.onload=e=>{
     try{
       const wb=XLSX.read(e.target.result,{type:'binary'});
-      const ws=wb.Sheets[wb.SheetNames[0]];
-      const rows=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:null});
-      const defs=[{name:'AB組',row:3,len:50},{name:'CD組',row:4,len:50},{name:'E組',row:5,len:20},{name:'F組',row:6,len:20}];
+      const picked=_pickSheet(wb,{header:1,raw:true,defval:null},rows=>{
+        let n=0; for(const r of rows){if(r&&['AB組','CD組','E組','F組'].includes(String(r[1]||'').trim()))n++;}
+        return n;
+      });
+      if(!picked){toast('找不到輪職循環分頁（AB組／CD組／E組／F組），請確認檔案','err');return;}
+      const rows=picked.rows;
+      const defs=[{name:'AB組',len:50},{name:'CD組',len:50},{name:'E組',len:20},{name:'F組',len:20}];
       const groups={};
       for(const g of defs){
-        const rd=rows[g.row]; if(!rd) continue;
+        const rd=rows.find(r=>r&&String(r[1]||'').trim()===g.name); if(!rd) continue;
         const raw=rd.slice(2,2+g.len);
         groups[g.name]={refCycle:[raw[g.len-1],...raw.slice(0,g.len-1)],len:g.len};
       }
@@ -2220,6 +2224,19 @@ function doSyncLatestShiftVersion(){
   pushShifts().then(st=>{renderShifts();renderHome();closeM();toastSaved(st,`已同步 ${ST.shifts.length} 個工作班定義`);});
 }
 
+
+// ── Excel 自動找分頁 ──
+// 公司檔案有多張分頁，依內容特徵挑出正確那張，不用先刪分頁。
+function _pickSheet(wb,opts,scoreFn){
+  let best=null;
+  for(const name of wb.SheetNames){
+    let rows; try{rows=XLSX.utils.sheet_to_json(wb.Sheets[name],opts);}catch(e){continue;}
+    const score=scoreFn(rows,name);
+    if(score>0&&(!best||score>best.score))best={name,rows,score};
+  }
+  return best;
+}
+
 // ── IMPORT EXCEL ──
 function openImportXLSX(){
   parsedXLSX=null;
@@ -2241,14 +2258,21 @@ function parseXLSX(e){
   reader.onload=ev=>{
     try{
       const wb=XLSX.read(ev.target.result,{type:'array'});
-      const ws=wb.Sheets[wb.SheetNames[0]];
-      const rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:''});
+      const picked=_pickSheet(wb,{header:1,defval:''},rows=>{
+        for(const r of rows){
+          const cells=(r||[]).map(c=>String(c).replace(/\s/g,''));
+          if(cells.includes('工作班')&&cells.includes('上班時間')&&cells.includes('下班時間'))return 1;
+        }
+        return 0;
+      });
+      if(!picked){document.getElementById('xlPrev').textContent='❌ 找不到工作班定義分頁（需含工作班／上班時間／下班時間欄位）';parsedXLSX=null;return;}
+      const rows=picked.rows;
       let hr=-1;
-      for(let i=0;i<rows.length;i++){ if(rows[i].some(c=>String(c).trim()==='工作班')){hr=i;break;} }
+      for(let i=0;i<rows.length;i++){ if(rows[i].some(c=>String(c).replace(/\s/g,'')==='工作班')){hr=i;break;} }
       if(hr<0){document.getElementById('xlPrev').textContent='❌ 找不到「工作班」欄位';return;}
       // Build column index map from header row
       const colMap={};
-      rows[hr].forEach((h,i)=>{ const k=String(h).trim(); if(k) colMap[k]=i; });
+      rows[hr].forEach((h,i)=>{ const k=String(h).replace(/\s/g,''); if(k) colMap[k]=i; });
       // Check required columns
       const required=['工作班','上班時間','下班時間'];
       const missing=required.filter(k=>colMap[k]===undefined);
@@ -2325,8 +2349,19 @@ function parseCheckXLSX(e){
   reader.onload=ev=>{
     try{
       const wb=XLSX.read(ev.target.result,{type:'array'});
-      const ws=wb.Sheets[wb.SheetNames[0]];
-      const rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:''});
+      const picked=_pickSheet(wb,{header:1,defval:''},rows=>{
+        let dateHits=0;
+        for(const r of rows){
+          const days=new Set();
+          (r||[]).forEach(c=>{const v=typeof c==='number'?c:parseFloat(String(c).trim());if(Number.isInteger(v)&&v>=1&&v<=31)days.add(v);});
+          if(days.size>dateHits)dateHits=days.size;
+        }
+        if(dateHits<20)return 0;
+        const hasMe=rows.some(r=>r&&String(r[1]||'').trim()==='651692');
+        return hasMe?dateHits+100:0;
+      });
+      if(!picked){prev.textContent='❌ 找不到月班表分頁（需含日期標題列與本人資料）';_csData=null;return;}
+      const rows=picked.rows;
 
       // 1. 從前幾列找年月（民國年或西元年）
       let year=null,month=null;
